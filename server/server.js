@@ -3,6 +3,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import Author from './models/Author.js';
 import Book from './models/Book.js';
+import authorsRouter from './routes/authors.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
@@ -19,7 +20,7 @@ app.use(
 );
 app.use(express.json());
 
-// Routes will be mounted here in upcoming milestones
+app.use('/api/authors', authorsRouter);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
