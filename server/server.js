@@ -5,6 +5,7 @@ import Author from './models/Author.js';
 import Book from './models/Book.js';
 import authorsRouter from './routes/authors.js';
 import booksRouter from './routes/books.js';
+import statsRouter from './routes/stats.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
@@ -23,6 +24,7 @@ app.use(express.json());
 
 app.use('/api/authors', authorsRouter);
 app.use('/api/books', booksRouter);
+app.use('/api/stats', statsRouter);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });

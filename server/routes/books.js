@@ -1,10 +1,121 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import Author from '../models/Author.js';
-import Book from '../models/Book.js';
+import Book, { GENRES } from '../models/Book.js';
 import { translateDbError } from '../utils/errors.js';
 
 const router = express.Router();
+
+const SORT_FIELDS = ['title', 'year', 'rating', 'createdAt'];
+
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function parsePositiveInt(value, { min, max, name }) {
+  if (!/^\d+$/.test(value)) {
+    return { error: `Invalid ${name} parameter` };
+  }
+  const num = Number(value);
+  if (num < min || (max !== undefined && num > max)) {
+    return {
+      error:
+        max !== undefined
+          ? `${name} must be between ${min} and ${max}`
+          : `${name} must be at least ${min}`,
+    };
+  }
+  return { value: num };
+}
+
+router.get('/', async (req, res, next) => {
+  try {
+    for (const [key, val] of Object.entries(req.query)) {
+      if (Array.isArray(val)) {
+        return res
+          .status(400)
+          .json({ error: `Query parameter "${key}" cannot be repeated` });
+      }
+    }
+
+    const filter = {};
+    const { genre, read, author, tag, q, sort, order, limit, page } = req.query;
+
+    if (genre !== undefined) {
+      if (!GENRES.includes(genre)) {
+        return res.status(400).json({ error: 'Invalid genre parameter' });
+      }
+      filter.genre = genre;
+    }
+
+    if (read !== undefined) {
+      if (read !== 'true' && read !== 'false') {
+        return res.status(400).json({ error: 'Invalid read parameter' });
+      }
+      filter.read = read === 'true';
+    }
+
+    if (author !== undefined) {
+      if (!mongoose.isValidObjectId(author)) {
+        return res.status(400).json({ error: 'Invalid author parameter' });
+      }
+      filter.author = author;
+    }
+
+    if (tag !== undefined) {
+      const normalizedTag = tag.trim().toLowerCase();
+      if (!normalizedTag) {
+        return res.status(400).json({ error: 'Invalid tag parameter' });
+      }
+      filter.tags = normalizedTag;
+    }
+
+    if (q !== undefined && q.trim() !== '') {
+      filter.title = new RegExp(escapeRegex(q.trim()), 'i');
+    }
+
+    const sortField = sort !== undefined ? sort : 'createdAt';
+    if (!SORT_FIELDS.includes(sortField)) {
+      return res.status(400).json({ error: 'Invalid sort parameter' });
+    }
+
+    const sortOrder = order !== undefined ? order : 'asc';
+    if (sortOrder !== 'asc' && sortOrder !== 'desc') {
+      return res.status(400).json({ error: 'Invalid order parameter' });
+    }
+
+    let limitNum = 10;
+    if (limit !== undefined) {
+      const parsed = parsePositiveInt(limit, { min: 1, max: 50, name: 'limit' });
+      if (parsed.error) return res.status(400).json({ error: parsed.error });
+      limitNum = parsed.value;
+    }
+
+    let pageNum = 1;
+    if (page !== undefined) {
+      const parsed = parsePositiveInt(page, { min: 1, name: 'page' });
+      if (parsed.error) return res.status(400).json({ error: parsed.error });
+      pageNum = parsed.value;
+    }
+
+    const sortObj = { [sortField]: sortOrder === 'desc' ? -1 : 1 };
+    const skip = (pageNum - 1) * limitNum;
+
+    const [books, total] = await Promise.all([
+      Book.find(filter)
+        .sort(sortObj)
+        .skip(skip)
+        .limit(limitNum)
+        .populate('author', 'name'),
+      Book.countDocuments(filter),
+    ]);
+
+    res.set('X-Total-Count', String(total));
+    return res.json(books);
+  } catch (err) {
+    return translateDbError(err, res, next);
+  }
+});
 
 function stripId(body) {
   if (!body || typeof body !== 'object') return {};
