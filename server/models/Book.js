@@ -28,14 +28,16 @@ const bookSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'Publication year is required'],
       min: [1000, 'Year must be at least 1000'],
-      max: [
-        () => new Date().getFullYear(),
-        'Year cannot be in the future',
+      validate: [
+        {
+          validator: (v) => Number.isInteger(v),
+          message: 'Year must be an integer',
+        },
+        {
+          validator: (v) => v <= new Date().getFullYear(),
+          message: 'Year cannot be in the future',
+        },
       ],
-      validate: {
-        validator: (v) => Number.isInteger(v),
-        message: 'Year must be an integer',
-      },
     },
     genre: {
       type: String,
